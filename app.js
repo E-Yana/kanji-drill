@@ -14,13 +14,13 @@ const DEFAULT_NEW_PER_DAY = 3; // 1日に増やす新出漢字の数（復習/4�
 const BACKUP_REMIND_DAYS = 14; // 最終バックアップからこの日数が経ったら書き出しを促す
 const AWAY_REMIND_DAYS = 5; // 最終学習からこの日数以上空いたら「〇日ぶりだね」を表示（旅行等の数日の間は責めない）
 const VOCAB_DAILY = 5; // ことばクイズの1日の出題数
-const NEW_MIN = 2; // 漢字：1日に最低これだけ新出を入れる（在庫がある時）
+const NEW_MIN_CAP = 4; // 漢字：新出の最低数＝設定の新出数に連動（上限この数）。苦手が多い日も新出が2問で止まらない（2026-11-13）
 const MASTERED_CAP = 3; // 漢字：定着済み（箱4以上）の復習の1日の目安上限
 const VOCAB_NEW_MIN = 1; // ことば：新出の最低数
 const VOCAB_NEW_TARGET = 2; // ことば：新出の目標数
 const VOCAB_MASTERED_CAP = 2; // ことば：定着済みの1日の上限（新出が残っている時）
 // Leitner の箱ごとの「次に出すまでの日数」（箱が上がるほど間隔が伸びる）
-const INTERVALS = { 1: 1, 2: 2, 3: 4, 4: 7, 5: 30 };
+const INTERVALS = { 1: 1, 2: 3, 3: 7, 4: 21, 5: 60 }; // 2026-11-13：新出を増やすため間隔を伸ばした（旧 1・2・4・7・30）
 const MAX_BOX = 5;
 // 漢字：初めて出た日に○だった問題（もう書ける字）は、箱3に置いて次はこの日数後に出す
 // （箱1→2→3の短い間隔の復習を飛ばし、空いた枠を新出へ回す。「おぼえた」には数えない）
@@ -29,7 +29,7 @@ const FIRST_CORRECT_DAYS = 7;
 const BLANK_TOKEN = "{__}"; // 例文中の「書く場所」を表す印
 // アプリの表示用バージョン。中身を更新したら sw.js の CACHE と対で必ずインクリメントする
 // （ホーム画面に表示することで、iPad側で更新が反映されたか目視確認できるようにする）
-const APP_VERSION = "v27";
+const APP_VERSION = "v28";
 const WEEK_DOT_DAYS = 6; // れんぞく欄の●○は、この日数前〜今日（＝直近7日）
 const INBOX_URL = "inbox.json"; // 公開サイトに置く追加問題ファイル
 const BACKUP_APP_ID = "kanji-drill"; // バックアップJSONの app 値
@@ -193,7 +193,7 @@ function buildQueue() {
   return window.DrillQueue.composeDaily(items, {
     today: todayStr(),
     daily,
-    newMin: NEW_MIN,
+    newMin: Math.min(newTarget, NEW_MIN_CAP),
     newTarget,
     masteredCap: MASTERED_CAP,
   });
