@@ -21,6 +21,8 @@ const VOCAB_NEW_TARGET = 2; // ことば：新出の目標数
 const VOCAB_MASTERED_CAP = 2; // ことば：定着済みの1日の上限（新出が残っている時）
 // Leitner の箱ごとの「次に出すまでの日数」（箱が上がるほど間隔が伸びる）
 const INTERVALS = { 1: 1, 2: 3, 3: 7, 4: 21, 5: 60 }; // 2026-11-13：新出を増やすため間隔を伸ばした（旧 1・2・4・7・30）
+// ことばクイズ（id が v- で始まる）は3択で当てずっぽうでも○になるため、旧間隔のまま（2026-11-13）
+const VOCAB_INTERVALS = { 1: 1, 2: 2, 3: 4, 4: 7, 5: 30 };
 const MAX_BOX = 5;
 // 漢字：初めて出た日に○だった問題（もう書ける字）は、箱3に置いて次はこの日数後に出す
 // （箱1→2→3の短い間隔の復習を飛ばし、空いた枠を新出へ回す。「おぼえた」には数えない）
@@ -237,7 +239,7 @@ function recordAnswer(id, ok) {
     c.wrongCount += 1;
     c.box = 1; // 間違えたら箱1へ戻す＝翌日また出る
   }
-  c.dueDate = addDays(todayStr(), firstCorrect ? FIRST_CORRECT_DAYS : INTERVALS[c.box]);
+  c.dueDate = addDays(todayStr(), firstCorrect ? FIRST_CORRECT_DAYS : (id.startsWith("v-") ? VOCAB_INTERVALS : INTERVALS)[c.box]);
   store.progress[id] = c;
 
   // 取り込んだ要復習フラグは、1回できたら解除（以後は通常のSRSに乗せる）
