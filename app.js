@@ -31,7 +31,7 @@ const FIRST_CORRECT_DAYS = 7;
 const BLANK_TOKEN = "{__}"; // 例文中の「書く場所」を表す印
 // アプリの表示用バージョン。中身を更新したら sw.js の CACHE と対で必ずインクリメントする
 // （ホーム画面に表示することで、iPad側で更新が反映されたか目視確認できるようにする）
-const APP_VERSION = "v28";
+const APP_VERSION = "v29";
 const WEEK_DOT_DAYS = 6; // れんぞく欄の●○は、この日数前〜今日（＝直近7日）
 const INBOX_URL = "inbox.json"; // 公開サイトに置く追加問題ファイル
 const BACKUP_APP_ID = "kanji-drill"; // バックアップJSONの app 値
@@ -96,6 +96,7 @@ function loadStore() {
     },
     session: null, // 当日セッション（漢字・途中再開用）
     vocabSession: null, // 当日セッション（ことばクイズ・途中再開用）
+    vocabMistakes: [], // ことばクイズで×だった時に選んだ選択肢（直近 VOCAB_MISTAKE_MAX 件）
   };
   try {
     const raw = localStorage.getItem(STORE_KEY);
@@ -108,6 +109,7 @@ function loadStore() {
       meta: Object.assign(init.meta, parsed.meta || {}),
       session: parsed.session || null,
       vocabSession: parsed.vocabSession || null,
+      vocabMistakes: VocabMistakes.normalizeVocabMistakes(parsed.vocabMistakes),
     };
   } catch (e) {
     console.warn("ストア読込に失敗。初期化します", e);
@@ -750,6 +752,7 @@ function selectVocabChoice(choice, p, btnEl) {
 
   playSound(ok ? "correct" : "wrong");
   recordAnswer(p.id, ok);
+  if (!ok) store.vocabMistakes = VocabMistakes.appendVocabMistake(store.vocabMistakes, p, choice, todayStr());
   vocabState.results[p.id] = ok ? "o" : "x";
   vocabState.index += 1;
   store.vocabSession = {
@@ -1301,6 +1304,7 @@ function buildBackupSummary() {
       wrongCount: x.c.wrongCount,
       box: x.c.box,
     })),
+    vocabMistakes: VocabMistakes.normalizeVocabMistakes(store.vocabMistakes),
     streak: shownStreakToday(),
     lastStudyDate: store.meta.lastStudyDate || null,
   };
@@ -1543,6 +1547,7 @@ function storeFromBackup(src) {
     meta: Object.assign(init.meta, src.meta || {}),
     session: src.session || null,
     vocabSession: src.vocabSession || null,
+    vocabMistakes: VocabMistakes.normalizeVocabMistakes(src.vocabMistakes),
   };
 }
 

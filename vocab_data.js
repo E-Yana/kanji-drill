@@ -46,7 +46,7 @@ window.VOCAB_PROBLEMS = [
   { id: "v-0035", word: "全体", reading: "ぜんたい", answer: "一つ残らず全部", distractors: ["一部分だけ", "いちばん最初"], example: "クラス全体で協力する" },
   { id: "v-0036", word: "部分", reading: "ぶぶん", answer: "全体の中の一つ一つ", distractors: ["全部まとめたもの", "いちばん最後"], example: "文章の大事な部分に線を引く" },
   { id: "v-0037", word: "材料", reading: "ざいりょう", answer: "何かを作るもとになるもの", distractors: ["できあがったせいひん", "作り方の説明"], example: "料理の材料を買いに行く" },
-  { id: "v-0038", word: "必要", reading: "ひつよう", answer: "なくてはこまること", distractors: ["あってもなくてもよいこと", "使い終わったもの"], example: "遠足に必要な物を用意する" },
+  { id: "v-0038", word: "必要", reading: "ひつよう", answer: "どうしても いること", distractors: ["あると 少し うれしいこと", "使い終わったもの"], example: "遠足に必要な物を用意する" },
   { id: "v-0039", word: "便利", reading: "べんり", answer: "都合がよくて役に立つこと", distractors: ["とても高いこと", "使い方が難しいこと"], example: "便利な道具を使って早く終わる" },
   { id: "v-0040", word: "安全", reading: "あんぜん", answer: "あぶなくないこと", distractors: ["楽しいこと", "簡単なこと"], example: "安全に気をつけて工作する" },
   { id: "v-0041", word: "危険", reading: "きけん", answer: "あぶないこと", distractors: ["つまらないこと", "むずかしいこと"], example: "この道は車が多くて危険だ" },
