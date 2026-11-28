@@ -31,7 +31,7 @@ const FIRST_CORRECT_DAYS = 7;
 const BLANK_TOKEN = "{__}"; // 例文中の「書く場所」を表す印
 // アプリの表示用バージョン。中身を更新したら sw.js の CACHE と対で必ずインクリメントする
 // （ホーム画面に表示することで、iPad側で更新が反映されたか目視確認できるようにする）
-const APP_VERSION = "v29";
+const APP_VERSION = "v30";
 const WEEK_DOT_DAYS = 6; // れんぞく欄の●○は、この日数前〜今日（＝直近7日）
 const INBOX_URL = "inbox.json"; // 公開サイトに置く追加問題ファイル
 const BACKUP_APP_ID = "kanji-drill"; // バックアップJSONの app 値
@@ -768,6 +768,11 @@ function selectVocabChoice(choice, p, btnEl) {
     ? "せいかい！🎉"
     : "おしい！正しい いみは…";
   document.getElementById("vocab-example").textContent = `れいぶん：${p.example}`;
+  // 語ごとの補足（任意の hint）は×の時だけ出す。無い語は従来どおり
+  const hintEl = document.getElementById("vocab-hint");
+  const showHint = !ok && Boolean(p.hint);
+  hintEl.textContent = showHint ? `💡 ${p.hint}` : "";
+  hintEl.classList.toggle("hidden", !showHint);
   document.getElementById("vocab-feedback").classList.remove("hidden");
 }
 
