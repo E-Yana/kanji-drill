@@ -63,3 +63,10 @@
 - `sound.js`（`window.DrillSound`: correct/wrong/soft/isOn/setOn）。Web Audio で合成（音声ファイルなし・音量 gain 0.15）。ON/OFF は localStorage の `kanjiDrill_sound`（既定オン・バックアップ/復元の対象外）。ホームの「おと」ボタンで切替
 - 鳴らす場所: `gradeCurrent`（○=correct／×=soft）と `selectVocabChoice`（correct/wrong）。自己採点の×はブザーにせず柔らかい音（soft）にする（正直に×を押しにくくしない）
 - iPadのマナー/消音スイッチがオンだと Web Audio は鳴らない。AudioContext は最初に鳴らす時に作る
+
+## ことばクイズの「もういちど」（2026-12-06〜・v31）
+- 本編（今日の語）を終えた時、×だった語があれば、同じ回の最後に同じ3択を答えを隠して1回ずつ出し直す（選択肢は並べ替え直す）。進み具合は「もういちど 1 / 2」。都道府県 v20（⑥の再出題）と同じ型
+- 再出題の結果は SRS（箱・`history`・`wrongCount`）にも `store.vocabMistakes` にも、結果画面の点数にも入れない。別の保存先 `store.vocabRetryLog`（直近20件 `{date, id, word, ok}`・日をまたいで残す・SRSの判定には使わない）にだけ残す。バックアップ summary では `vocabRetry`。`STATE_VERSION` は動かさない
+- 処理は `vocab_retry.js`（`window.VocabRetry`・試験 `tests/vocab_retry_test.js`）。セッションの形は `store.vocabSession.retry = {ids, index, results}`。途中で閉じても再出題の続きから出る。壊れた retry（ids に無い語・index 超過・形の崩れ）は飛ばして本編の結果へ進む。日付が変われば vocabSession ごと捨てる（今まで通り）
+- 「その日の分が終わったか」は `week.js` の `sessionFinished`（都道府県 `progress.js` の写し）で見る。再出題が残っている間はホームが「つづきをする」のまま（問題0件の日も「できた」にならない）。`stepRestKind`・ホーム・結果画面の「つづけて」導線はすべてこれ経由
+- `backup.js`（都道府県と同一内容）は触っていない

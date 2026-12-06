@@ -1,7 +1,7 @@
 /**
  * れんぞく欄（直近7日の●○・表示用の連続日数）と、問題0件の時の「できた／おやすみ」の判定。
  * DOM・store・window に触れない純関数だけ。
- * ⚠️ 都道府県ドリルの progress.js の日付関数（studyDates・recentDays・shownStreak・stepRestKind と補助）の写し。
+ * ⚠️ 都道府県ドリルの progress.js の日付関数（studyDates・recentDays・shownStreak・stepRestKind・sessionFinished と補助）の写し。
  *    ずれたら両方直す（backup.js と同じ扱い）。
  * ブラウザでは window.DrillWeek、node では module.exports に公開する。
  */
@@ -78,8 +78,19 @@
    * 今日のセッションを最後まで終えていれば "done"（できた）、それ以外は "rest"（おやすみ）。
    */
   function stepRestKind(session, today) {
-    if (session && session.date === today && session.index >= session.ids.length) return "done";
+    if (session && session.date === today && sessionFinished(session)) return "done";
     return "rest";
+  }
+
+  /**
+   * セッションを最後まで終えたか。ことばクイズ・⑥は本編のあとの再出題（session.retry）も終わって初めて終了。
+   * retry が無い（または形の壊れた）セッションは、従来どおり index だけで判定する。
+   */
+  function sessionFinished(session) {
+    if (!session || session.index < session.ids.length) return false;
+    var retry = session.retry;
+    if (!retry || !Array.isArray(retry.ids) || typeof retry.index !== "number") return true;
+    return retry.index >= retry.ids.length;
   }
 
   var api = {
@@ -87,6 +98,7 @@
     recentDays: recentDays,
     shownStreak: shownStreak,
     stepRestKind: stepRestKind,
+    sessionFinished: sessionFinished,
   };
 
   if (typeof module !== "undefined" && module.exports) {

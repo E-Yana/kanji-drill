@@ -63,6 +63,13 @@ test("stepRestKind: 途中・別の日・セッション無しは rest", () => {
   assert.strictEqual(W.stepRestKind({ date: "2026-10-31", ids: ["a"], index: 1 }, TODAY), "rest");
   assert.strictEqual(W.stepRestKind(null, TODAY), "rest");
 });
+test("sessionFinished: 再出題（retry）が残っていれば終了ではない", () => {
+  const done = { date: TODAY, ids: ["a", "b"], index: 2 };
+  assert.strictEqual(W.sessionFinished(done), true);
+  assert.strictEqual(W.sessionFinished({ ...done, retry: { ids: ["a"], index: 0, results: {} } }), false);
+  assert.strictEqual(W.sessionFinished({ ...done, retry: { ids: ["a"], index: 1, results: {} } }), true);
+  assert.strictEqual(W.stepRestKind({ ...done, retry: { ids: ["a"], index: 0, results: {} } }, TODAY), "rest");
+});
 
 if (failed > 0) {
   console.log(failed + " 件失敗");

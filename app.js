@@ -14,6 +14,7 @@ const DEFAULT_NEW_PER_DAY = 3; // 1日に増やす新出漢字の数（復習/4�
 const BACKUP_REMIND_DAYS = 14; // 最終バックアップからこの日数が経ったら書き出しを促す
 const AWAY_REMIND_DAYS = 5; // 最終学習からこの日数以上空いたら「〇日ぶりだね」を表示（旅行等の数日の間は責めない）
 const VOCAB_DAILY = 5; // ことばクイズの1日の出題数
+const VOCAB_RETRY_LABEL = "もういちど"; // ことばクイズの最後の再出題の進み具合に付ける言葉
 const NEW_MIN_CAP = 4; // 漢字：新出の最低数＝設定の新出数に連動（上限この数）。苦手が多い日も新出が2問で止まらない（2026-11-13）
 const MASTERED_CAP = 3; // 漢字：定着済み（箱4以上）の復習の1日の目安上限
 const VOCAB_NEW_MIN = 1; // ことば：新出の最低数
@@ -31,7 +32,7 @@ const FIRST_CORRECT_DAYS = 7;
 const BLANK_TOKEN = "{__}"; // 例文中の「書く場所」を表す印
 // アプリの表示用バージョン。中身を更新したら sw.js の CACHE と対で必ずインクリメントする
 // （ホーム画面に表示することで、iPad側で更新が反映されたか目視確認できるようにする）
-const APP_VERSION = "v30";
+const APP_VERSION = "v31";
 const WEEK_DOT_DAYS = 6; // れんぞく欄の●○は、この日数前〜今日（＝直近7日）
 const INBOX_URL = "inbox.json"; // 公開サイトに置く追加問題ファイル
 const BACKUP_APP_ID = "kanji-drill"; // バックアップJSONの app 値
@@ -97,6 +98,7 @@ function loadStore() {
     session: null, // 当日セッション（漢字・途中再開用）
     vocabSession: null, // 当日セッション（ことばクイズ・途中再開用）
     vocabMistakes: [], // ことばクイズで×だった時に選んだ選択肢（直近 VOCAB_MISTAKE_MAX 件）
+    vocabRetryLog: [], // ことばクイズ「もういちど」の結果（直近 VOCAB_RETRY_LOG_MAX 件・SRSの判定には使わない）
   };
   try {
     const raw = localStorage.getItem(STORE_KEY);
@@ -110,6 +112,7 @@ function loadStore() {
       session: parsed.session || null,
       vocabSession: parsed.vocabSession || null,
       vocabMistakes: VocabMistakes.normalizeVocabMistakes(parsed.vocabMistakes),
+      vocabRetryLog: VocabRetry.normalizeRetryLog(parsed.vocabRetryLog),
     };
   } catch (e) {
     console.warn("ストア読込に失敗。初期化します", e);
@@ -376,7 +379,7 @@ function renderHome() {
   const vocabQueue = buildVocabQueue();
   const vSession = store.vocabSession;
   const vocabFinishedToday =
-    vSession && vSession.date === today && vSession.index >= vSession.ids.length;
+    vSession && vSession.date === today && DrillWeek.sessionFinished(vSession);
   const btnVocabHome = document.getElementById("btn-vocab-home");
   btnVocabHome.classList.toggle("rest", vocabQueue.length === 0);
   if (vocabQueue.length === 0) {
@@ -472,7 +475,7 @@ function updateBackupReminder(today) {
 
 // --- クイズ画面 ----------------------------------------------
 let quizState = null; // {ids, index, results:{}}
-let vocabState = null; // {ids, index, results:{}}（ことばクイズ用・quizStateとは別枠）
+let vocabState = null; // {ids, index, results:{}, masteredBefore, retry}（ことばクイズ用・quizStateとは別枠。retry＝最後の「もういちど」{ids,index,results}／無ければ null）
 
 /** セッションを開始（途中なら再開、完了済みなら作り直し） */
 function startSession() {
@@ -667,7 +670,7 @@ function finishSession() {
   const vocabQueue = buildVocabQueue();
   const vSession = store.vocabSession;
   const vocabDoneToday =
-    vSession && vSession.date === today && vSession.index >= vSession.ids.length;
+    vSession && vSession.date === today && DrillWeek.sessionFinished(vSession);
   const btnVocabStart = document.getElementById("btn-vocab-start");
   btnVocabStart.classList.toggle("hidden", !(vocabQueue.length > 0 && !vocabDoneToday));
 
@@ -692,12 +695,19 @@ function shuffleArray(arr) {
 function startVocabSession() {
   const today = todayStr();
   const s = store.vocabSession;
-  if (s && s.date === today && s.index < s.ids.length) {
+  const resumed = VocabRetry.resumeSession(s, today, (id) => Boolean(vocabProblemById(id)));
+  if (!resumed && s && s.date === today && s.retry) {
+    // 壊れた再出題は捨てて本編だけの状態に戻す（本編の記録には触れない）
+    s.retry = null;
+    saveStore();
+  }
+  if (resumed) {
     vocabState = {
-      ids: s.ids,
-      index: s.index,
-      results: s.results || {},
-      masteredBefore: s.masteredBefore ?? vocabMasteredCount(),
+      ids: resumed.ids,
+      index: resumed.index,
+      results: resumed.results,
+      masteredBefore: resumed.masteredBefore ?? vocabMasteredCount(),
+      retry: resumed.retry,
     };
   } else {
     const ids = buildVocabQueue();
@@ -706,8 +716,8 @@ function startVocabSession() {
       return;
     }
     const masteredBefore = vocabMasteredCount();
-    vocabState = { ids, index: 0, results: {}, masteredBefore };
-    store.vocabSession = { date: today, ids, index: 0, results: {}, masteredBefore };
+    vocabState = { ids, index: 0, results: {}, masteredBefore, retry: null };
+    store.vocabSession = { date: today, ids, index: 0, results: {}, masteredBefore, retry: null };
     saveStore();
   }
   showVocabQuestion();
@@ -715,14 +725,16 @@ function startVocabSession() {
 
 /** 現在の語彙問題を表示（3択をシャッフルして描画） */
 function showVocabQuestion() {
-  const id = vocabState.ids[vocabState.index];
+  const retry = vocabState.retry;
+  const id = retry ? retry.ids[retry.index] : vocabState.ids[vocabState.index];
   const p = vocabProblemById(id);
   if (!p) {
     nextVocabQuestion();
     return;
   }
-  document.getElementById("vocab-progress").textContent =
-    `${vocabState.index + 1} / ${vocabState.ids.length}`;
+  document.getElementById("vocab-progress").textContent = retry
+    ? `${VOCAB_RETRY_LABEL} ${retry.index + 1} / ${retry.ids.length}`
+    : `${vocabState.index + 1} / ${vocabState.ids.length}`;
   document.getElementById("vocab-reading").textContent = p.reading || "";
   document.getElementById("vocab-word").textContent = p.word;
   document.getElementById("vocab-feedback").classList.add("hidden");
@@ -751,16 +763,27 @@ function selectVocabChoice(choice, p, btnEl) {
   });
 
   playSound(ok ? "correct" : "wrong");
-  recordAnswer(p.id, ok);
-  if (!ok) store.vocabMistakes = VocabMistakes.appendVocabMistake(store.vocabMistakes, p, choice, todayStr());
-  vocabState.results[p.id] = ok ? "o" : "x";
-  vocabState.index += 1;
+  if (vocabState.retry) {
+    // 「もういちど」：SRS（箱・history・wrongCount）・vocabMistakes・本編の結果には入れない
+    store.vocabRetryLog = VocabRetry.appendRetryLog(store.vocabRetryLog, p, ok, todayStr());
+    vocabState.retry = VocabRetry.answerRetry(vocabState.retry, p.id, ok);
+  } else {
+    recordAnswer(p.id, ok);
+    if (!ok) store.vocabMistakes = VocabMistakes.appendVocabMistake(store.vocabMistakes, p, choice, todayStr());
+    vocabState.results[p.id] = ok ? "o" : "x";
+    vocabState.index += 1;
+    // 本編を終えた時、×の語があれば最後に1回ずつ出し直す準備をする（×が0なら null）
+    if (vocabState.index >= vocabState.ids.length) {
+      vocabState.retry = VocabRetry.buildRetry(vocabState.ids, vocabState.results);
+    }
+  }
   store.vocabSession = {
     date: todayStr(),
     ids: vocabState.ids,
     index: vocabState.index,
     results: vocabState.results,
     masteredBefore: vocabState.masteredBefore,
+    retry: vocabState.retry,
   };
   saveStore();
 
@@ -777,7 +800,9 @@ function selectVocabChoice(choice, p, btnEl) {
 }
 
 function nextVocabQuestion() {
-  if (vocabState.index >= vocabState.ids.length) {
+  const retry = vocabState.retry;
+  const done = retry ? retry.index >= retry.ids.length : vocabState.index >= vocabState.ids.length;
+  if (done) {
     finishVocabSession();
   } else {
     showVocabQuestion();
@@ -1310,6 +1335,7 @@ function buildBackupSummary() {
       box: x.c.box,
     })),
     vocabMistakes: VocabMistakes.normalizeVocabMistakes(store.vocabMistakes),
+    vocabRetry: VocabRetry.normalizeRetryLog(store.vocabRetryLog),
     streak: shownStreakToday(),
     lastStudyDate: store.meta.lastStudyDate || null,
   };
@@ -1553,6 +1579,7 @@ function storeFromBackup(src) {
     session: src.session || null,
     vocabSession: src.vocabSession || null,
     vocabMistakes: VocabMistakes.normalizeVocabMistakes(src.vocabMistakes),
+    vocabRetryLog: VocabRetry.normalizeRetryLog(src.vocabRetryLog),
   };
 }
 
